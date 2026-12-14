@@ -4120,7 +4120,23 @@ class TestGetPrevHumanMessage:
 
 
 class TestMerkeDirDasInMemoryAgent:
-    """Integration-Tests fuer 'merke dir das' im memory_agent."""
+    """Integration-Tests fuer 'merke dir das' im memory_agent.
+
+    Phase 249 (#164): Die vorherige Aussage wird zuerst klassifiziert. Diese Tests
+    prüfen den Bot-Instruktions-Zweig – der Parser liefert hier bot_instruction.
+    Der Profil-Fakt-Zweig steht in test_ph249_merke_dir_das_klassifikation.py.
+    """
+
+    @pytest.fixture(autouse=True)
+    def klassifiziert_als_bot_instruktion(self):
+        parsed = {"action": "save", "category": "bot_instruction", "data": {"text": "x"}}
+        with (
+            patch(
+                "agent.agents.memory_agent._parse_memory_intent", new_callable=AsyncMock, return_value=parsed
+            ) as mock_parser,
+            patch("agent.agents.memory_agent.load_profile_with_hash", return_value=({}, "hash123")),
+        ):
+            yield mock_parser
 
     @pytest.mark.asyncio
     async def test_merke_dir_das_calls_formulate(self) -> None:
@@ -4151,12 +4167,12 @@ class TestMerkeDirDasInMemoryAgent:
 
     @pytest.mark.asyncio
     async def test_merke_dir_das_writes_to_claude_md(self) -> None:
-        """'merke dir das' schreibt in claude.md, nicht in profile.yaml."""
+        """'merke dir das' auf eine Verhaltensanweisung schreibt in claude.md, nicht ins Profil."""
         from agent.agents.memory_agent import memory_agent
 
         state = {
             "messages": [
-                HumanMessage(content="Ich höre beim Arbeiten gerne Techno"),
+                HumanMessage(content="Antworte mir beim Arbeiten immer ohne Einleitung"),
                 HumanMessage(content="merk dir das"),
             ],
             "telegram_chat_id": 12345,
@@ -4166,10 +4182,10 @@ class TestMerkeDirDasInMemoryAgent:
             patch(
                 "agent.agents.memory_agent._formulate_bot_instruction_from_context",
                 new_callable=AsyncMock,
-                return_value="Fabio hoert beim Arbeiten Techno",
+                return_value="Beim Arbeiten ohne Einleitung antworten",
             ),
             patch("agent.claude_md.append_to_claude_md", new_callable=AsyncMock, return_value=True) as mock_append,
-            patch("agent.profile.write_profile", new_callable=AsyncMock) as mock_write,
+            patch("agent.agents.memory_agent.write_profile", new_callable=AsyncMock) as mock_write,
         ):
             await memory_agent(state)
 
@@ -4221,8 +4237,11 @@ class TestMerkeDirDasInMemoryAgent:
         assert "aktiv" in content.lower()
 
     @pytest.mark.asyncio
-    async def test_merke_dir_das_bypasses_parser(self) -> None:
-        """'merke dir das' ruft _parse_memory_intent NICHT auf."""
+    async def test_merke_dir_das_klassifiziert_vorherige_aussage(self, klassifiziert_als_bot_instruktion) -> None:
+        """Phase 249 (#164): 'merke dir das' klassifiziert die vorherige Aussage per Parser.
+
+        Ersetzt test_merke_dir_das_bypasses_parser – der hatte genau den Bug festgeschrieben.
+        """
         from agent.agents.memory_agent import memory_agent
 
         state = {
@@ -4234,7 +4253,6 @@ class TestMerkeDirDasInMemoryAgent:
         }
 
         with (
-            patch("agent.agents.memory_agent._parse_memory_intent", new_callable=AsyncMock) as mock_parser,
             patch(
                 "agent.agents.memory_agent._formulate_bot_instruction_from_context",
                 new_callable=AsyncMock,
@@ -4244,7 +4262,9 @@ class TestMerkeDirDasInMemoryAgent:
         ):
             await memory_agent(state)
 
-        mock_parser.assert_not_called()
+        klassifiziert_als_bot_instruktion.assert_called_once()
+        messages = klassifiziert_als_bot_instruktion.call_args.args[0]
+        assert "Ich bin morgens konzentrierter" in messages[0].content
 
 
 # ---------------------------------------------------------------------------

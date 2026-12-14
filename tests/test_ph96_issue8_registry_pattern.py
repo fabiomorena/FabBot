@@ -7,12 +7,21 @@ Prueft:
 - Unbekannte category → None
 - Unbekannte action → None
 - Verhaltensaequivalenz zum alten Switch-Code (Regression)
+
+Phase 249: Bis hierher testete diese Datei die tote Parallelkopie agent/memory_agent.py.
+Jetzt laufen die Tests über einen Adapter gegen _apply_memory_update der Produktionsdatei.
 """
 
 import copy
 import pytest
 
-from agent.memory_agent import _apply_memory_update
+from agent.agents.memory_agent import _apply_memory_update as _apply_result
+
+
+def _apply_memory_update(profile: dict, action: str, category: str, data: dict) -> dict | None:
+    """Adapter: verändertes Profil bei Erfolg, sonst None."""
+    result = _apply_result(profile, action, category, data)
+    return result.updated_profile if result.success else None
 
 
 # ---------------------------------------------------------------------------
@@ -128,14 +137,19 @@ class TestSaveMedia:
 
 
 class TestSavePreference:
+    # Phase 249: Produktion speichert verschachtelt – preferences.<subcategory>.<key> (Phase 119).
+    # Die tote Kopie speicherte flach unter preferences.<key>.
     def test_neue_preference(self, empty_profile):
-        result = _apply_memory_update(empty_profile, "save", "preference", {"key": "theme", "value": "dark"})
+        data = {"key": "theme", "value": "dark", "subcategory": "persoenlich"}
+        result = _apply_memory_update(empty_profile, "save", "preference", data)
         assert result is not None
-        assert result["preferences"]["theme"] == "dark"
+        assert result["preferences"]["persoenlich"]["theme"] == "dark"
 
-    def test_update_existing(self, full_profile):
-        result = _apply_memory_update(full_profile, "update", "preference", {"key": "sprache", "value": "English"})
-        assert result["preferences"]["sprache"] == "English"
+    def test_update_existing(self):
+        profile = {"preferences": {"kommunikation": {"sprache": "Deutsch"}}}
+        data = {"key": "sprache", "value": "English", "subcategory": "kommunikation"}
+        result = _apply_memory_update(profile, "update", "preference", data)
+        assert result["preferences"]["kommunikation"]["sprache"] == "English"
 
     def test_missing_key_returns_none(self, empty_profile):
         assert _apply_memory_update(empty_profile, "save", "preference", {"value": "dark"}) is None
@@ -227,9 +241,12 @@ class TestDeleteHandlers:
         assert result is not None
         assert not any(i.get("key") == "motto" for i in result.get("custom", []))
 
-    def test_delete_nonexistent_no_crash(self, full_profile):
-        result = _apply_memory_update(full_profile, "delete", "people", {"name": "Niemand"})
-        assert result is not None  # kein Crash, kein None
+    def test_delete_nonexistent_wird_abgelehnt(self, full_profile):
+        # Phase 249: Produktion meldet "nicht gefunden" statt stillem Erfolg (Phase 121).
+        result = _apply_result(full_profile, "delete", "people", {"name": "Niemand"})
+        assert not result.success
+        assert not result.allow_fallback
+        assert "Kein Eintrag gefunden" in result.user_message
 
 
 # ---------------------------------------------------------------------------
