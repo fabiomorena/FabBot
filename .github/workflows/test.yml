@@ -43,6 +43,9 @@ jobs:
 
       - name: Security audit
         # torch CVEs (no fix version available upstream) and joblib PYSEC-2024-277 ignored
+        # orjson PYSEC-2026-4403/4405/4406 (Dez. 2026): kein Fix, auch 3.13.0 betroffen. Nur transitiv
+        # (chromadb-HTTP-Client, langsmith, langgraph SqliteStore, langgraph_sdk) – FabBot nutzt
+        # PersistentClient, Tracing ist aus, Store/SDK ungenutzt. Entfernen, sobald orjson einen Fix hat.
         run: |
           pip-audit -r requirements-ci.txt \
             --ignore-vuln PYSEC-2025-189 \
@@ -57,6 +60,9 @@ jobs:
             --ignore-vuln PYSEC-2025-210 \
             --ignore-vuln PYSEC-2026-139 \
             --ignore-vuln CVE-2025-3000 \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406 \
             --ignore-vuln PYSEC-2024-277
 
       - name: Static security scan

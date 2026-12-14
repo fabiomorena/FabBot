@@ -25,6 +25,7 @@ jobs:
         id: audit
         # Ignore-Liste konsistent mit .github/workflows/test.yml halten:
         # torch-CVEs (kein Upstream-Fix) und joblib PYSEC-2024-277 werden bewusst ignoriert.
+        # orjson PYSEC-2026-4403/4405/4406: kein Fix, in FabBot nicht erreichbar (Begruendung in test.yml).
         run: |
           if ! pip-audit -r requirements-ci.txt --format=json -o audit.json \
             --ignore-vuln PYSEC-2025-189 \
@@ -39,6 +40,9 @@ jobs:
             --ignore-vuln PYSEC-2025-210 \
             --ignore-vuln PYSEC-2026-139 \
             --ignore-vuln CVE-2025-3000 \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406 \
             --ignore-vuln PYSEC-2024-277; then
             echo "FINDINGS=true" >> $GITHUB_ENV
           fi
