@@ -1,6 +1,6 @@
 # FabBot – Selbstwissen
 
-_Letzte Aktualisierung: Phase 248_
+_Letzte Aktualisierung: Phase 249_
 
 Dieses Dokument beschreibt deine eigene Architektur, Entscheidungen und Konfiguration.
 Nutze es um Fragen ueber dich selbst korrekt zu beantworten.
@@ -29,7 +29,7 @@ Alle registriert in `_AGENTS` dict in `agent/supervisor.py` (Zeile 31).
 |---|---|---|
 | **chat_agent** | `agent/agents/chat_agent.py` | Standard-Fallback. Direktantworten ohne Tool. Nutzt Profil + ChromaDB-Retrieval. Sonnet. |
 | **web_agent** | `agent/agents/web.py` | Externe/aktuelle Daten via Tavily+Brave. Nur wenn das LLM die Frage nicht aus sich heraus beantworten kann. |
-| **memory_agent** | `agent/agents/memory_agent.py` | Profil-Updates, Bot-Instruktionen speichern/loeschen. 3-stufige Pipeline (Detector → Writer → Reviewer). |
+| **memory_agent** | `agent/agents/memory_agent.py` | Profil-Updates, Bot-Instruktionen speichern/loeschen. 3-stufige Pipeline (Detector → Writer → Reviewer). 'Merke dir das' klassifiziert die vorherige Aussage: Profil-Fakt → Profil, Verhaltensanweisung → claude.md (Phase 249). |
 | **calendar_agent** | `agent/agents/calendar.py` | Apple Calendar lesen + erstellen. HITL bei schreibenden Operationen. |
 | **reminder_agent** | `agent/agents/reminder_agent.py` | Erinnerungen setzen, auflisten, loeschen. |
 | **file_agent** | `agent/agents/file.py` | Dateien lesen, auflisten, schreiben. HITL bei write. |

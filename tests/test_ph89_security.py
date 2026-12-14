@@ -297,8 +297,13 @@ class TestBotInstructionValidation:
             "telegram_chat_id": 12345,
         }
 
+        # Phase 249: Klassifizierung als bot_instruction → Formulierungs-Zweig
+        klassifiziert = {"action": "save", "category": "bot_instruction", "data": {"text": "x"}}
+
         # LLM formuliert eine Instruktion die den Forbidden-Pattern triggert
         with (
+            patch("agent.agents.memory_agent._parse_memory_intent", new_callable=AsyncMock, return_value=klassifiziert),
+            patch("agent.agents.memory_agent.load_profile_with_hash", return_value=({}, "hash123")),
             patch(
                 "agent.agents.memory_agent._formulate_bot_instruction_from_context",
                 new_callable=AsyncMock,

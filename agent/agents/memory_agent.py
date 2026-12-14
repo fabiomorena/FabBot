@@ -531,6 +531,34 @@ async def _parse_memory_intent(messages: list, profile: dict | None = None) -> d
         return {"action": "error"}
 
 
+# 'merke dir das' löscht nie – "Vergiss X" + "merke dir das" darf keinen Eintrag entfernen.
+_MERKE_PROFILE_ACTIONS = frozenset({"save", "update", "clarify"})
+_MERKE_CONTEXT_MAX_LEN = 500
+# bot.py reicht PDF-Text bewusst ohne sanitize_input in den Graphen – Datei-Content, kein User-Input.
+_PDF_PREFIX = "[PDF:"
+
+
+async def _classify_merke_dir_das(prev_human: str, profile: dict) -> dict[str, Any] | None:
+    """
+    Phase 249 (#164): Klassifiziert die Aussage, auf die sich 'merke dir das' bezieht.
+    Der Parser sieht nur diese Aussage – nicht die Bot-Rückfrage dazwischen.
+    Profil-Eintrag mit Daten → Parser-Ergebnis. Sonst None → Bot-Instruktion wie bisher.
+    Gleiche Schutzschicht wie _formulate_bot_instruction_from_context: verbotene Muster
+    und PDF-Inhalt erreichen den Parser nicht, Länge max. _MERKE_CONTEXT_MAX_LEN.
+    """
+    if prev_human.startswith(_PDF_PREFIX) or _INSTRUCTION_FORBIDDEN.search(prev_human):
+        logger.warning("MemoryAgent #164: Kontext nicht klassifiziert (PDF-Inhalt oder verbotenes Muster)")
+        return None
+    context = prev_human[:_MERKE_CONTEXT_MAX_LEN]
+    parsed = await _parse_memory_intent([HumanMessage(content=f"Merke dir: {context}")], profile=profile)
+    if parsed.get("action") not in _MERKE_PROFILE_ACTIONS:
+        return None
+    if parsed.get("category") == "bot_instruction" or not parsed.get("data"):
+        return None
+    logger.info(f"MemoryAgent #164: merke-dir-das als Profil-Eintrag – {parsed['action']} {parsed.get('category')}")
+    return parsed
+
+
 def _is_valid_delete(original: dict, updated: dict) -> bool:
     """
     Phase 115: Strukturelle Subset-Prüfung für delete-Operationen.
@@ -1139,13 +1167,20 @@ async def memory_agent(state: AgentState) -> AgentState:
     Phase 115: _review_yaml generisch delete-aware (Closes #39).
     Phase 119: Profil-Kontext im Parser, nested preferences, clarify-Action (Closes #40).
     Phase 121: MemoryUpdateResult – typisiertes Result-Objekt, kein falsches Feedback (Closes #44).
+    Phase 249: 'merke dir das' unterscheidet Profil-Fakt und Bot-Instruktion (Closes #164).
     """
     try:
         current_human = _get_current_human_message(state["messages"])
-        if _is_merke_dir_das(current_human):
+        is_merke = _is_merke_dir_das(current_human)
+        merke_parsed: dict[str, Any] | None = None
+        if is_merke:
             prev_human = _get_prev_human_message(state["messages"])
             if not prev_human:
                 return _make_result("Worauf beziehst du dich? Ich brauche eine vorherige Aussage von dir als Kontext.")
+            current_profile, base_hash = load_profile_with_hash()
+            merke_parsed = await _classify_merke_dir_das(prev_human, current_profile)
+
+        if is_merke and merke_parsed is None:
             instruction = await _formulate_bot_instruction_from_context(prev_human)
             if not instruction:
                 return _make_result(
@@ -1167,9 +1202,11 @@ async def memory_agent(state: AgentState) -> AgentState:
             else:
                 return _make_result("Fehler beim Speichern der Bot-Instruktion.")
 
-        current_profile, base_hash = load_profile_with_hash()
-
-        parsed = await _parse_memory_intent(state["messages"], profile=current_profile)
+        if merke_parsed is not None:
+            parsed = merke_parsed
+        else:
+            current_profile, base_hash = load_profile_with_hash()
+            parsed = await _parse_memory_intent(state["messages"], profile=current_profile)
         action = parsed.get("action", "error")
         category = parsed.get("category", "custom")
         data = parsed.get("data", {})

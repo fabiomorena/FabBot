@@ -1,30 +1,46 @@
-"""Tests für agent/memory_agent.py – reine Hilfsfunktionen ohne LLM."""
+"""Tests für agent/agents/memory_agent.py – reine Hilfsfunktionen ohne LLM.
+
+Phase 249: Bis hierher testete diese Datei die tote Parallelkopie agent/memory_agent.py.
+Die Handler-Tests laufen jetzt über einen Adapter gegen _apply_memory_update der
+Produktionsdatei (MemoryUpdateResult → Profil oder None).
+"""
 
 import copy
 from langchain_core.messages import HumanMessage, AIMessage
 
-from agent.memory_agent import (
+from agent.agents.memory_agent import (
     _is_merke_dir_das,
     _get_current_human_message,
     _get_prev_human_message,
     _validate_instruction,
     _build_confirmation,
-    _apply_memory_update,
-    _save_people,
-    _save_project,
-    _save_place,
-    _save_media,
-    _save_preference,
-    _save_job,
-    _save_location,
-    _save_custom,
-    _delete_people,
-    _delete_project,
-    _delete_place,
-    _delete_media,
-    _delete_custom,
+    _apply_memory_update as _apply_result,
     MERKE_DIR_DAS_TRIGGERS,
 )
+
+
+def _apply_memory_update(profile: dict, action: str, category: str, data: dict) -> dict | None:
+    """Adapter: verändertes Profil bei Erfolg, sonst None."""
+    result = _apply_result(profile, action, category, data)
+    return result.updated_profile if result.success else None
+
+
+def _handler(action: str, category: str):
+    return lambda profile, data: _apply_memory_update(profile, action, category, data)
+
+
+_save_people = _handler("save", "people")
+_save_project = _handler("save", "project")
+_save_place = _handler("save", "place")
+_save_media = _handler("save", "media")
+_save_preference = _handler("save", "preference")
+_save_job = _handler("save", "job")
+_save_location = _handler("save", "location")
+_save_custom = _handler("save", "custom")
+_delete_people = _handler("delete", "people")
+_delete_place = _handler("delete", "place")
+_delete_media = _handler("delete", "media")
+_delete_custom = _handler("delete", "custom")
 
 
 # ---------------------------------------------------------------------------
@@ -295,10 +311,14 @@ class TestSaveHandlerUpdates:
 
 
 class TestDeleteHandlers:
+    # Phase 249: Löschen ohne Treffer lehnt die Produktion mit Hinweis ab (Phase 121,
+    # kein falsches Feedback). Die tote Kopie gab das Profil unverändert als Erfolg zurück.
     def test_delete_people_not_in_profile(self):
         updated = {"people": [{"name": "Max"}]}
-        result = _delete_people(updated, {"name": "Nichtda"})
-        assert len(result["people"]) == 1
+        result = _apply_result(updated, "delete", "people", {"name": "Nichtda"})
+        assert not result.success
+        assert "Kein Eintrag gefunden" in result.user_message
+        assert updated == {"people": [{"name": "Max"}]}
 
     def test_delete_people_case_insensitive(self):
         updated = {"people": [{"name": "Max"}, {"name": "Anna"}]}
@@ -307,12 +327,14 @@ class TestDeleteHandlers:
         assert result["people"][0]["name"] == "Anna"
 
     def test_delete_people_no_people_key(self):
-        result = _delete_people({}, {"name": "X"})
-        assert result is not None
+        result = _apply_result({}, "delete", "people", {"name": "X"})
+        assert not result.success
+        assert not result.allow_fallback
 
     def test_delete_project_no_projects_key(self):
-        result = _delete_project({}, {"name": "X"})
-        assert result is not None
+        result = _apply_result({}, "delete", "project", {"name": "X"})
+        assert not result.success
+        assert "Kein Projekt gefunden" in result.user_message
 
     def test_delete_place_case_insensitive(self):
         updated = {"places": [{"name": "Bar X"}]}
