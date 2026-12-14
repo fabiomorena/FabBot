@@ -90,6 +90,10 @@ _SECRET_ENV_VARS = frozenset(
         "BRAVE_API_KEY",
         "LANGCHAIN_API_KEY",
         "FABBOT_WA_TOKEN",
+        # Phase 247/248: Flug-Bot. Ein Duffel-Live-Token kann echte Buchungen anlegen.
+        "FLUG_BOT_TOKEN",
+        "TRAVELPAYOUTS_TOKEN",
+        "DUFFEL_TOKEN",
     }
 )
 

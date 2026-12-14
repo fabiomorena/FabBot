@@ -64,3 +64,30 @@ def eintrag(**abweichungen) -> dict:
         "link": "/search/BER0503ROM10031?t=FR1",
     }
     return {**basis, **abweichungen}
+
+
+def duffel_offer(
+    betrag: str = "79.40",
+    waehrung: str = "EUR",
+    owner: str = "FR",
+    segmente: tuple[int, ...] = (1, 1),
+    carrier: str | None = None,
+) -> dict:
+    """Ein Offer im Format von Duffels GET /air/offers (Phase 248)."""
+    code = carrier or owner
+
+    def segment() -> dict:
+        return {
+            "marketing_carrier": {"iata_code": code, "name": "Airline"},
+            "operating_carrier": {"iata_code": code, "name": "Airline"},
+            "departing_at": "2027-03-05T06:10:00",
+            "arriving_at": "2027-03-05T08:20:00",
+        }
+
+    return {
+        "id": "off_0000AbCdEf",
+        "total_amount": betrag,
+        "total_currency": waehrung,
+        "owner": {"iata_code": owner, "name": "Airline"},
+        "slices": [{"segments": [segment() for _ in range(n)]} for n in segmente],
+    }
