@@ -14,6 +14,7 @@ check_*.py
 graphify-out/
 personal_profile.yaml
 claude.md
+QWEN.md
 whatsapp_service/node_modules/
 whatsapp_service/.wwebjs_cache/
 
