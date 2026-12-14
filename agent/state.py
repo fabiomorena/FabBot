@@ -14,6 +14,9 @@ AgentName = Literal[
     "vision_agent",
     "reminder_agent",
     "whatsapp_agent",
+    "system_agent",
+    "youtube_agent",
+    "music_analysis_agent",
     "FINISH",
 ]
 

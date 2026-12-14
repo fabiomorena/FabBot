@@ -123,7 +123,7 @@ FabBot distributes persistent state across **6 primary stores** plus several aux
 ```mermaid
 flowchart LR
     subgraph User["User-Facing State"]
-        PROF["personal_profile.yaml<br/>~/personal_profile.yaml<br/><i>Fernet-encrypted YAML</i>"]
+        PROF["personal_profile.yaml<br/>repo root, gitignored<br/><i>Fernet-encrypted YAML</i>"]
         CMD["Bot Instructions<br/>~/.fabbot/claude.md<br/><i>Markdown</i>"]
         SESS["Sessions<br/>~/Documents/Wissen/Sessions/<br/><i>Markdown, daily</i>"]
     end
@@ -150,7 +150,7 @@ flowchart LR
 
 | Store | Path | Format | Content | Written by | Backup |
 |-------|------|--------|---------|------------|--------|
-| `personal_profile.yaml` | `~/personal_profile.yaml` | YAML (Fernet) | Profile, preferences, learning entries | `memory_agent`, `profile_learner` | yes |
+| `personal_profile.yaml` | `<repo>/personal_profile.yaml` (gitignored) | YAML (Fernet) | Profile, preferences, learning entries | `memory_agent`, `profile_learner` | yes |
 | LangGraph Checkpoints | `~/.fabbot/memory.db` | SQLite | Conversation checkpoints (AsyncSqliteSaver) | LangGraph internal (`supervisor`) | yes |
 | ChromaDB | `~/.fabbot/chroma/` | Vector DB | Embeddings, entities, entity_links (3 collections) | `retrieval`, `collector`, `linker` | yes |
 | Bot Instructions | `~/.fabbot/claude.md` | Markdown | Persistent system instructions for `chat_agent` | manual / `memory_agent` | optional |
