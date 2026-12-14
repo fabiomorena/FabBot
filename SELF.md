@@ -108,7 +108,7 @@ Der System-Prompt hat zwei Teile (`agent/agents/chat_agent.py`):
 1. `_CHAT_PROMPT_BASE`: Bot-Identitaet, Verhaltensregeln (Zeile 26)
 2. `SELF.md`: dieses Dokument – Architektur-Selbstwissen (Phase 218)
 3. `claude.md`: persoenliche Bot-Instruktionen (`~/.fabbot/claude.md`)
-4. Personal Profile: `~/.fabbot/personal_profile.yaml` (via `get_profile_context_full()`)
+4. Personal Profile: `<repo>/personal_profile.yaml` im Projektordner, nicht in `~/.fabbot/` (via `get_profile_context_full()`)
 
 ### Dynamischer Block (nicht gecacht, immer frisch)
 - Aktuelles Datum/Uhrzeit
@@ -126,7 +126,7 @@ Der System-Prompt hat zwei Teile (`agent/agents/chat_agent.py`):
 
 | Quelle | Pfad | Beschreibung |
 |---|---|---|
-| **personal_profile.yaml** | `~/.fabbot/personal_profile.yaml` | Fernet-verschluesselt. Primaere Wissensquelle: identity, preferences, projects, notes, people. 300s-Snapshot-Cache (Phase 178). |
+| **personal_profile.yaml** | `<repo>/personal_profile.yaml` (Projektordner, gitignored; Backup daneben als `.yaml.bak`) | Fernet-verschluesselt. Primaere Wissensquelle: identity, preferences, projects, notes, people. 300s-Snapshot-Cache (Phase 178). |
 | **claude.md** | `~/.fabbot/claude.md` | Bot-Instruktionen. Schreibbar via memory_agent. Max. 50 Auto-Eintraege (FIFO-Trim). |
 | **Sessions** | `~/Documents/Wissen/Sessions/` | Taeglich 23:30 generierte Summary. Rolling Window: bis 50 Sessions – 30 Tage; ab 50 – 14 Tage. |
 | **ChromaDB** | `~/.fabbot/chroma/` | 3 Collections fuer semantischen Retrieval. 5s Timeout, Fail-safe. |
