@@ -66,6 +66,22 @@ def reset_profile_cache():
 
 
 @pytest.fixture(autouse=True)
+def kein_duffel(monkeypatch):
+    """Phase 248: Kein Test darf echte Duffel-Suchen auslösen – die kosten Geld.
+
+    1. DUFFEL_TOKEN leer: Settings hat kein env_file, die .env kommt nur über
+       load_dotenv() (main.py, watchdog) in die Umgebung – und das überschreibt
+       gesetzte Variablen nicht.
+    2. Zweite Sperre: Die API-Basis zeigt ins Nirgendwo (.invalid), falls ein
+       Test selbst einen Token setzt und das Mocken vergisst.
+    """
+    import bot.flug.duffel as duffel_modul
+
+    monkeypatch.setenv("DUFFEL_TOKEN", "")
+    monkeypatch.setattr(duffel_modul, "_BASIS", "https://duffel.invalid/air")
+
+
+@pytest.fixture(autouse=True)
 def reset_settings_cache():
     """Leert den get_settings()-Cache vor und nach jedem Test.
     Damit greifen patch.dict("os.environ", ...) Patches korrekt auf Settings.

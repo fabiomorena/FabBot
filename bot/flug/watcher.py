@@ -22,7 +22,8 @@ from telegram import LinkPreviewOptions
 from agent.config import get_settings
 from bot.flug import store
 from bot.flug.auswahl import bewerte, passende_angebote
-from bot.flug.modelle import Angebot, Watch
+from bot.flug.live import pruefe_kandidat
+from bot.flug.modelle import Angebot, LiveStatus, Watch
 from bot.flug.texte import abgelaufen_text, alert_text
 from bot.flug.travelpayouts import lade_angebote
 from bot.flug.zeitraum import monate
@@ -123,16 +124,39 @@ async def pruefe_alle(
         # Während der Abfragen gelöschte Suchen bekommen keinen Alarm mehr.
         vorhanden = {(w.id, w.user_id) for w in store.lade_watches()}
         noch_da = tuple((alt, erg) for alt, erg in paare if (alt.id, alt.user_id) in vorhanden)
-        aktualisiert = tuple([await _melde_alarm(flug_bot, alt, erg) for alt, erg in noch_da])
+        aktualisiert: tuple[Watch, ...] = ()
+        for alt, erg in noch_da:
+            neu = await _melde_alarm(flug_bot, alt, erg)
+            if erg[2]:
+                await _sichere(neu)
+            aktualisiert = (*aktualisiert, neu)
         await store.ersetze(aktualisiert, frozenset(w.id for w in abgelaufen))
 
 
+async def _sichere(watch: Watch) -> None:
+    """Alarm-Zustand sofort speichern: Die Live-Prüfungen machen den Lauf lang,
+    ein Neustart mittendrin verlöre sonst schon gesendete Alarme (Review MEDIUM-3)."""
+    try:
+        await store.ersetze((watch,))
+    except Exception as e:
+        logger.error(f"Flug-Watch: Alarmzustand nicht speicherbar ({type(e).__name__})")
+
+
 async def _melde_alarm(flug_bot: Any, alt: Watch, ergebnis: Ergebnis) -> Watch:
-    """Schickt einen fälligen Alarm; scheitert der Versand, gilt der Preis als nicht gemeldet."""
+    """Schickt einen fälligen Alarm; scheitert der Versand, gilt der Preis als nicht gemeldet.
+
+    Vorher prüft Duffel live (Phase 248). Ist der Cache-Preis widerlegt, geht
+    nichts raus, und er gilt auch nicht als gemeldet – sonst blockierte er
+    echte Preise zwischen ihm und der Grenze. Erneute Abfragen für denselben
+    Kandidaten verhindert das Gedächtnis in `live_pruefung`.
+    """
     neu, bestes, alarm = ergebnis
     if not alarm or bestes is None:
         return neu
-    if await _sende(flug_bot, neu.chat_id, alert_text(neu, bestes)):
+    neu, live = await pruefe_kandidat(neu, bestes)
+    if live.status is LiveStatus.WIDERLEGT:
+        return neu.model_copy(update={"gemeldeter_preis": alt.gemeldeter_preis})
+    if await _sende(flug_bot, neu.chat_id, alert_text(neu, bestes, live)):
         return neu
     return neu.model_copy(update={"gemeldeter_preis": alt.gemeldeter_preis})
 

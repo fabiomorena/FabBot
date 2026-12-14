@@ -5,7 +5,9 @@ Unveränderliche Datenmodelle des Flug-Trackers. Änderungen laufen über
 `model_copy(update=...)`, nie über Zuweisung.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from enum import Enum
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -42,6 +44,50 @@ class Angebot(BaseModel):
     link: str = Field(default="", max_length=1100)
 
 
+class LiveStatus(Enum):
+    """Ergebnis der Live-Prüfung eines Alarm-Kandidaten (Phase 248)."""
+
+    BESTAETIGT = "bestaetigt"
+    WIDERLEGT = "widerlegt"
+    UNGEPRUEFT = "ungeprueft"
+
+
+class LiveErgebnis(BaseModel):
+    """Live-Preis bei Duffel für den Termin eines Cache-Angebots.
+
+    `grund` erklärt UNGEPRUEFT: aus (kein Live-Token), limit (Monatskappe),
+    fehler (Abruf/Store), nicht_vergleichbar (keine Aussage möglich).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    status: LiveStatus
+    preis: int | None = None
+    airline: str = ""
+    grund: Literal["", "aus", "limit", "fehler", "nicht_vergleichbar"] = ""
+
+
+class LivePruefung(BaseModel):
+    """Gedächtnis der letzten Live-Prüfung einer Suche (Review HIGH-1/HIGH-2).
+
+    Derselbe Cache-Kandidat (Preis + Termin) wird nicht erneut abgefragt,
+    solange das Ergebnis frisch ist – weder nach einem widerlegten Preis noch
+    nach einem gescheiterten Versand. Jede Abfrage kostet Geld.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    preis: int
+    abflug: AwareDatetime
+    rueckflug: AwareDatetime | None = None
+    ergebnis: LiveErgebnis
+    geprueft: AwareDatetime
+
+    def gilt_fuer(self, kandidat: Angebot, jetzt: datetime, gueltig: timedelta) -> bool:
+        gleich = (self.preis, self.abflug, self.rueckflug) == (kandidat.preis, kandidat.abflug, kandidat.rueckflug)
+        return gleich and timedelta(0) <= jetzt - self.geprueft < gueltig
+
+
 class Watch(BaseModel):
     """Eine gespeicherte Preis-Suche eines Nutzers."""
 
@@ -61,6 +107,8 @@ class Watch(BaseModel):
     gemeldeter_preis: int | None = None
     letzter_preis: int | None = None
     angelegt: datetime
+    # Phase 248 – Default None: Einträge aus Phase 247 bleiben gültig.
+    live_pruefung: LivePruefung | None = None
 
     @model_validator(mode="after")
     def _pruefe_spannen(self) -> "Watch":

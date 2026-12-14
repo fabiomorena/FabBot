@@ -1,6 +1,6 @@
 # FabBot – Selbstwissen
 
-_Letzte Aktualisierung: Phase 247_
+_Letzte Aktualisierung: Phase 248_
 
 Dieses Dokument beschreibt deine eigene Architektur, Entscheidungen und Konfiguration.
 Nutze es um Fragen ueber dich selbst korrekt zu beantworten.
@@ -44,7 +44,7 @@ Alle registriert in `_AGENTS` dict in `agent/supervisor.py` (Zeile 31).
 ### Nicht im Graph
 
 - **clip_agent** (`agent/agents/clip_agent.py`): URL-Clipper fuer Obsidian/Wissen. Kein LangGraph-Node – wird direkt von `bot.py` via `/clip` aufgerufen.
-- **Flug-Bot** (`bot/flug/`, Phase 247): Flugpreis-Tracker als **eigener Telegram-Bot** (eigener Token `FLUG_BOT_TOKEN`, eigene Allowlist `FLUG_ALLOWED_USER_IDS`) – zweite PTB-Application im selben Prozess. Kein LangGraph-Node, kein LLM: Dialog `/neu`, `/liste`, `/loeschen`, Preise aus der Travelpayouts Data API (gecacht, bis zu einige Tage alt). Nachrichten an den Flug-Bot erreichen nie Supervisor, Terminal- oder File-Agent. Du selbst kannst keine Flugsuchen anlegen; Fabio nutzt dafuer den Flug-Bot.
+- **Flug-Bot** (`bot/flug/`, Phase 247): Flugpreis-Tracker als **eigener Telegram-Bot** (eigener Token `FLUG_BOT_TOKEN`, eigene Allowlist `FLUG_ALLOWED_USER_IDS`) – zweite PTB-Application im selben Prozess. Kein LangGraph-Node, kein LLM: Dialog `/neu`, `/liste`, `/loeschen`, Preise aus der Travelpayouts Data API (gecacht, bis zu einige Tage alt). Seit Phase 248 prueft der Bot einen Alarm-Kandidaten vor dem Versand live bei Duffel (hoechstens 100 Suchen pro Monat, ohne Live-Token aus): bestaetigt -> Alarm mit Live-Preis, klar widerlegt -> kein Alarm. Nachrichten an den Flug-Bot erreichen nie Supervisor, Terminal- oder File-Agent. Du selbst kannst keine Flugsuchen anlegen; Fabio nutzt dafuer den Flug-Bot.
 
 ---
 
@@ -153,7 +153,7 @@ Der System-Prompt hat zwei Teile (`agent/agents/chat_agent.py`):
 | Morning Briefing | 07:30 | `bot/briefing.py` | Wetter (Open-Meteo), Kalender, News. |
 | Evening Check-in | 21:00 | `bot/evening_checkin.py` | Personalisierte Frage via `get_grounding_llm()`. |
 | Session Summary | 23:30 | `bot/session_summary.py` | Tages-Summary via `get_fast_llm()`. Rolling-Window-Sessions. |
-| Flug-Watch | alle 6h (FLUG_WATCH_INTERVAL) | `bot/flug/watcher.py` | Preisalarme ueber den Flug-Bot, nicht ueber dich. Nach Neustart nur Restzeit seit dem letzten Lauf. Abruffehler ab dem 3. in Folge an Fabios Chat. |
+| Flug-Watch | alle 6h (FLUG_WATCH_INTERVAL) | `bot/flug/watcher.py` | Preisalarme ueber den Flug-Bot, nicht ueber dich; Kandidaten vorher live bei Duffel geprueft (Phase 248). Nach Neustart nur Restzeit seit dem letzten Lauf. Abruffehler ab dem 3. in Folge an Fabios Chat. |
 | Heartbeat | stuendlich | `bot/heartbeat_scheduler.py` | 6h Cooldown; Entity Guard (agent/proactive/entity_guard.py); Focus-Mode-Check (agent/proactive/focus_mode.py): SOFT_MUTE ab 15 min, HARD_MUTE ab 60 min Inaktivität. |
 
 ---
@@ -187,3 +187,8 @@ Der System-Prompt hat zwei Teile (`agent/agents/chat_agent.py`):
    Flugsuchen starten koennen. In `TELEGRAM_ALLOWED_USER_IDS` haette sie Zugriff auf alle Agenten bekommen.
    Stattdessen eigener Token + eigene Allowlist + Schranke in Handler-Gruppe -1 (fail-closed). Der Start
    laeuft im Hintergrund und wirft nie – ohne Token aendert sich an dir nichts.
+
+9. **Duffel nur zur Bestaetigung, Kappe als Konstante** (Phase 248, #387): Ohne Buchungen kostet jede
+   Duffel-Suche Geld, deshalb entdeckt der kostenlose Travelpayouts-Cache und Duffel prueft nur
+   Alarm-Kandidaten. Die Kappe von 100 Suchen pro Monat ist eine Konstante statt eines Settings (kein
+   Tippfehler hebt sie auf) und wird vor dem Request reserviert – fail-closed.

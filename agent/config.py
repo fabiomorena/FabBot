@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # Bewusst str: ein Tippfehler ("6h") darf Settings() – und damit FabBot –
     # nicht scheitern lassen; der Watcher parst defensiv.
     flug_watch_interval: str = "21600"
+    # Phase 248: Live-Bestätigung von Alarmen bei Duffel. Nur Live-Token
+    # (Test-Token liefern Fake-Flüge und werden ignoriert); Kappe in bot/flug/live.py.
+    duffel_token: SecretStr = SecretStr("")
 
     # ── Scheduler-Zeiten ──────────────────────────────────────────────────────
     briefing_time: str = "07:30"

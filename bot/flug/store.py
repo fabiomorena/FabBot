@@ -19,6 +19,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import secrets
 import tempfile
 from collections.abc import Iterable
@@ -35,6 +36,8 @@ logger = logging.getLogger(__name__)
 _STORE_FILE = Path.home() / ".fabbot" / "flug_watches.json"
 MAX_WATCHES_PRO_USER = 10
 _LOCK = asyncio.Lock()
+_LIVE_FELDER = ("live_monat", "live_suchen")
+_MONAT = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
 
 class StoreFehler(RuntimeError):
@@ -97,6 +100,9 @@ def _status_aus(roh: dict[str, Any]) -> dict[str, Any]:
         "fehlschlaege": fehlschlaege,
         "gemeldet": bool(roh.get("gemeldet", False)),
         "letzter_lauf": letzter_lauf if isinstance(letzter_lauf, str) else None,
+        # Duffel-Kontingent roh durchreichen: Jeder Schreibpfad schreibt den
+        # Status neu – ein "aufgeräumter" Zähler hieße frisches Kontingent.
+        **{k: roh[k] for k in _LIVE_FELDER if k in roh},
     }
 
 
@@ -179,3 +185,31 @@ async def speichere_status(**aenderungen: Any) -> None:
     async with _LOCK:
         roh = _lade_roh(streng=True)
         _schreibe(_watches_aus(roh), {**_status_aus(roh), **aenderungen}, _ungueltige_aus(roh))
+
+
+async def reserviere_live_suche(monat: str, limit: int) -> bool:
+    """Zählt eine Duffel-Suche für `monat` (YYYY-MM) – vor dem Request (Phase 248).
+
+    False = Kontingent erschöpft. Ein unlesbarer Zähler im laufenden Monat
+    sperrt ebenfalls (fail-closed): Zurücksetzen hieße unbemerkt neues Geld.
+    """
+    async with _LOCK:
+        roh = _lade_roh(streng=True)
+        if "live_monat" not in roh and "live_suchen" not in roh:
+            bisher: Any = 0  # allererste Live-Suche
+        else:
+            gespeichert = roh.get("live_monat")
+            if not isinstance(gespeichert, str) or not _MONAT.fullmatch(gespeichert) or gespeichert > monat:
+                # Fehlt, kaputt oder aus der Zukunft (Uhr verstellt): nicht als neuen Monat werten.
+                logger.error("Flug-Store: Duffel-Monat unlesbar – Live-Prüfung gesperrt")
+                return False
+            # Fehlender Zähler im laufenden Monat sperrt (None ist kein int).
+            bisher = roh.get("live_suchen") if gespeichert == monat else 0
+        if type(bisher) is not int or bisher < 0:
+            logger.error("Flug-Store: Duffel-Zähler unlesbar – Live-Prüfung bis Monatsende gesperrt")
+            return False
+        if bisher >= limit:
+            return False
+        status = {**_status_aus(roh), "live_monat": monat, "live_suchen": bisher + 1}
+        _schreibe(_watches_aus(roh), status, _ungueltige_aus(roh))
+        return True

@@ -19,6 +19,7 @@ from typing import Any
 
 from pydantic import ValidationError
 from telegram import LinkPreviewOptions, Update
+from telegram.constants import ChatAction
 from telegram.ext import (
     BaseHandler,
     CallbackQueryHandler,
@@ -33,14 +34,15 @@ from telegram.warnings import PTBUserWarning
 from agent.config import get_settings
 from bot.flug import store
 from bot.flug.drossel import Drossel
+from bot.flug.live import pruefe_kandidat
 from bot.flug.loeschen import LOESCHEN, cmd_loeschen, on_loeschen_antwort, on_loeschen_klick
-from bot.flug.modelle import MAX_NAECHTE, MAX_PREIS, MIN_PREIS, Ort, Watch
+from bot.flug.modelle import MAX_NAECHTE, MAX_PREIS, MIN_PREIS, LiveStatus, Ort, Watch
 from bot.flug.orte import OrtsFehler, suche_orte
-from bot.flug.texte import alert_text, liste_text, stand_text, watch_text, zeitraum_text
+from bot.flug.texte import alert_text, liste_text, stand_text, watch_text, widerlegt_text, zeitraum_text
 from bot.flug.tg_hilfen import antworte as _antworte
 from bot.flug.tg_hilfen import eingabe_text as _text
 from bot.flug.tg_hilfen import tastatur as _tastatur
-from bot.flug.tg_hilfen import chat_id, klick, nutzer_id, nutzerdaten
+from bot.flug.tg_hilfen import chat_id, klick, nachricht, nutzer_id, nutzerdaten
 from bot.flug.watcher import erste_pruefung
 from bot.flug.zeitraum import ZeitraumFehler, parse_zeitraum
 
@@ -366,9 +368,17 @@ async def _sofortpruefung(update: Update, watch: Watch) -> None:
             update, "Den aktuellen Preis konnte ich gerade nicht abrufen – ich versuche es später automatisch."
         )
         return
+    live = None
+    if alarm and bestes is not None:
+        await _tippt(update)
+        neu, live = await pruefe_kandidat(neu, bestes)
     try:
-        if alarm and bestes is not None:
-            await _antworte(update, alert_text(neu, bestes), link_preview_options=_KEIN_LINK_PREVIEW)
+        if live is not None and bestes is not None and live.status is LiveStatus.WIDERLEGT:
+            # Widerlegt gilt nicht als gemeldet – sonst blockierte der alte Preis echte Alarme.
+            neu = neu.model_copy(update={"gemeldeter_preis": watch.gemeldeter_preis})
+            await _antworte(update, widerlegt_text(neu, bestes, live))
+        elif alarm and bestes is not None:
+            await _antworte(update, alert_text(neu, bestes, live), link_preview_options=_KEIN_LINK_PREVIEW)
         else:
             await _antworte(update, stand_text(neu, bestes))
     except Exception as e:
@@ -376,6 +386,14 @@ async def _sofortpruefung(update: Update, watch: Watch) -> None:
         logger.error(f"Flug-Bot: Ergebnis der Sofortprüfung nicht zustellbar ({type(e).__name__})")
         neu = neu.model_copy(update={"gemeldeter_preis": watch.gemeldeter_preis})
     await _speichere_still(neu)
+
+
+async def _tippt(update: Update) -> None:
+    """Die Live-Prüfung dauert bis zu ~30 s – solange "schreibt…" anzeigen."""
+    try:
+        await nachricht(update).reply_chat_action(ChatAction.TYPING)
+    except Exception as e:
+        logger.debug(f"Flug-Bot: Chat-Action übersprungen ({type(e).__name__})")
 
 
 async def _speichere_still(watch: Watch) -> None:
